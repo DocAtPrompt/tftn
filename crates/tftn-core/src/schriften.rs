@@ -343,6 +343,93 @@ pub fn familie_einbinden(
     Ok(neu)
 }
 
+// --- Schriften des Dokuments ------------------------------------------------------------------
+
+/// Schriften in `fonts/`, die nur zusammen entfernt werden können: Familien, die sich eine Datei
+/// teilen (etwa eine `.ttc` mit zwei Familien), bilden eine Gruppe.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EigeneSchrift {
+    /// Familiennamen, sortiert
+    pub familien: Vec<String>,
+    /// Pfade relativ zu `fonts/` mit `/`, sortiert
+    pub dateien: Vec<String>,
+    /// Byte
+    pub groesse: u64,
+}
+
+/// Die Schriften in `fonts/`, nach dem ersten Familiennamen sortiert (ohne Groß/klein).
+pub fn eigene_schriften(projekt: &Projekt) -> Vec<EigeneSchrift> {
+    let ordner = projekt.schriften();
+    let mut gruppen: Vec<(BTreeSet<String>, BTreeSet<String>)> = Vec::new();
+    for (pfad, info) in typst_kit::fonts::scan(&ordner) {
+        let Ok(rel) = pfad.path.strip_prefix(&ordner) else {
+            continue;
+        };
+        let datei = rel.to_string_lossy().replace('\\', "/");
+        let (treffer, rest): (Vec<_>, Vec<_>) = gruppen
+            .into_iter()
+            .partition(|(f, d)| f.contains(&info.family) || d.contains(&datei));
+        gruppen = rest;
+        let mut neu = (BTreeSet::from([info.family]), BTreeSet::from([datei]));
+        for (f, d) in treffer {
+            neu.0.extend(f);
+            neu.1.extend(d);
+        }
+        gruppen.push(neu);
+    }
+    let mut aus: Vec<EigeneSchrift> = gruppen
+        .into_iter()
+        .map(|(familien, dateien)| EigeneSchrift {
+            groesse: dateien
+                .iter()
+                .filter_map(|d| std::fs::metadata(ordner.join(d)).ok())
+                .map(|m| m.len())
+                .sum(),
+            familien: familien.into_iter().collect(),
+            dateien: dateien.into_iter().collect(),
+        })
+        .collect();
+    aus.sort_by_key(|s| s.familien[0].to_lowercase());
+    aus
+}
+
+/// Entfernt ganze Gruppen aus `fonts/`: `dateien` muss aus vollständigen Gruppen von
+/// [`eigene_schriften`] bestehen (sonst verlöre eine Familie nur einen Teil ihrer Schnitte).
+/// `wegwerfen` bekommt die absoluten Pfade (die App legt sie in den Papierkorb). Liefert die
+/// entfernten Gruppen.
+pub fn schriften_entfernen(
+    projekt: &Projekt,
+    dateien: &[String],
+    wegwerfen: impl FnOnce(&[PathBuf]) -> Result<(), String>,
+) -> Result<Vec<EigeneSchrift>, String> {
+    let gewuenscht: BTreeSet<&str> = dateien.iter().map(String::as_str).collect();
+    let (weg, _): (Vec<_>, Vec<_>) = eigene_schriften(projekt)
+        .into_iter()
+        .partition(|g| g.dateien.iter().any(|d| gewuenscht.contains(d.as_str())));
+    let erfasst: BTreeSet<&str> = weg
+        .iter()
+        .flat_map(|g| g.dateien.iter().map(String::as_str))
+        .collect();
+    if let Some(d) = gewuenscht.iter().find(|d| !erfasst.contains(*d)) {
+        return Err(tr!(
+            "„{datei}“ ist keine Schrift in fonts/.",
+            datei = d.to_string()
+        ));
+    }
+    if let Some(d) = erfasst.iter().find(|d| !gewuenscht.contains(*d)) {
+        return Err(tr!(
+            "„{datei}“ gehört zur selben Schrift und müsste mit entfernt werden.",
+            datei = d.to_string()
+        ));
+    }
+    let ordner = projekt.schriften();
+    let pfade: Vec<PathBuf> = erfasst.iter().map(|d| ordner.join(d)).collect();
+    if !pfade.is_empty() {
+        wegwerfen(&pfade)?;
+    }
+    Ok(weg)
+}
+
 // --- Fehlende Zeichen im Dokument -------------------------------------------------------------
 
 /// Ein Zeichen, das nicht aus der Schrift seiner Umgebung kommt.

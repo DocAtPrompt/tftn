@@ -62,7 +62,7 @@ import { UeberDialog, type UeberJs } from "./ueber";
 import { schriftGemerkt, schriftSetzen, schriftStufe } from "./editorschrift";
 import { phrasen } from "./phrasen";
 import { EinstellDialog, einstellHinweise, type EinstellungenJs, type SprachenJs, type UpdatesJs } from "./einstellungen";
-import { dezimalzeichen, t, texteUebersetzen } from "./sprache";
+import { dezimalzeichen, groesse, t, texteUebersetzen } from "./sprache";
 import { auszeichnungEntfernen } from "./auszeichnung";
 import { type Fach, type HierJs, type MarkupAktion, Seitenleiste } from "./seitenleiste";
 import { DokumentFach } from "./dokumentfach";
@@ -2778,6 +2778,12 @@ async function start() {
     einbinden: () => invoke("schriften_einbinden"),
     setzen: seiteSetzen,
     weitereSchrift: () => schriftwahl.zeigen(),
+    entfernen: async (dateien) => {
+      const e = await invoke<{ familien: string[]; groesse: number }>("schriften_entfernen", { dateien });
+      hinweis(
+        t("In den Papierkorb gelegt: {namen} ({groesse}).", { namen: e.familien.join(", "), groesse: groesse(e.groesse) }),
+      );
+    },
   });
   trennerZiehbar(document.getElementById("arbeit")!);
   seitenleiste = new Seitenleiste(document.getElementById("links")!, {

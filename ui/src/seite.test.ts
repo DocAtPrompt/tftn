@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SPRACHEN, seitenzahlAnwenden, seitenzahlLage, spracheLesen, spracheWert } from "./seite";
+import { type EigeneSchriftJs, SPRACHEN, dateienVon, seitenzahlAnwenden, seitenzahlLage, spracheLesen, spracheWert, ungenutzte } from "./seite";
 
 describe("sprache", () => {
   it("wert_und_zurueck", () => {
@@ -29,5 +29,22 @@ describe("seitenzahl", () => {
     expect(kopf.innen).toBe("Titel");
     expect(fuss.mitte).toBe("{seite}");
     expect(fuss.innen).toBe("Links");
+  });
+});
+
+describe("eigene schriften", () => {
+  const s = (name: string, benutzt: boolean, geschuetzt: boolean): EigeneSchriftJs => ({
+    familien: [name],
+    dateien: [`${name}.otf`, `${name}-Bold.otf`],
+    groesse: 1000,
+    benutzt,
+    geschuetzt,
+  });
+
+  it("ungenutzte_ohne_benutzte_und_grundschriften", () => {
+    const liste = [s("Libertinus Serif", false, true), s("Athelas", true, false), s("Monaco", false, false)];
+    const frei = ungenutzte(liste);
+    expect(frei.map((f) => f.familien[0])).toEqual(["Monaco"]);
+    expect(dateienVon(frei)).toEqual(["Monaco.otf", "Monaco-Bold.otf"]);
   });
 });

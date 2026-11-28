@@ -2396,6 +2396,8 @@ struct SeitenJs {
     schriften: Vec<String>,
     /// Das Dokument hat eigene Schriften (`fonts/`).
     eingebunden: bool,
+    /// Die Schriften in `fonts/`, zum Entfernen.
+    eigene: Vec<schriftwahl::EigeneSchriftJs>,
 }
 
 /// Fach „Seite“: aktuelle Einstellungen und die Schriften des Dokuments (ohne Formelschriften).
@@ -2407,21 +2409,36 @@ fn seite_stand(zustand: State<'_, Zustand>) -> Result<SeitenJs, String> {
         .as_ref()
         .ok_or_else(|| tr!("kein Dokument geöffnet"))?;
     reiter::nur_haupt(s)?;
-    let vorschau = zustand.vorschau.lock().unwrap().clone();
-    let schriften = vorschau
-        .ok_or_else(|| tr!("kein Dokument geöffnet"))?
+    let vorschau = zustand
+        .vorschau
         .lock()
         .unwrap()
+        .clone()
+        .ok_or_else(|| tr!("kein Dokument geöffnet"))?;
+    let v = vorschau.lock().unwrap();
+    let schriften = v
         .world()
         .book()
         .families()
         .map(|(name, _)| name.to_string())
         .filter(|n| !n.contains("Math"))
         .collect();
+    let stand = tftn_edit::seite_lesen(s.spiegel.quelle());
+    let eingebunden = s.projekt.schriften().is_dir();
+    let eigene = if eingebunden {
+        schriftwahl::eigene(
+            &s.projekt,
+            v.gut().map(|g| &g.dokument),
+            stand.schrift.as_deref(),
+        )
+    } else {
+        Vec::new()
+    };
     Ok(SeitenJs {
-        stand: tftn_edit::seite_lesen(s.spiegel.quelle()),
+        stand,
         schriften,
-        eingebunden: s.projekt.schriften().is_dir(),
+        eingebunden,
+        eigene,
     })
 }
 
@@ -4290,6 +4307,7 @@ pub fn run() {
             schriftwahl::schriften_suchen,
             schriftwahl::schriftdatei_lesen,
             schriftwahl::schrift_hinzufuegen,
+            schriftwahl::schriften_entfernen,
             datei_waehlen_dialog,
             importieren,
             einfuegen_umwandeln,

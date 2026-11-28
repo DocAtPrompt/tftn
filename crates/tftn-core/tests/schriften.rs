@@ -253,3 +253,43 @@ fn neu_eingebundene_schrift_setzt_in_der_laufenden_vorschau() {
         .collect();
     assert_eq!(familien, ["DejaVu Sans Mono"]);
 }
+
+#[test]
+fn eigene_schriften_auflisten_und_ganz_entfernen() {
+    use tftn_core::schriften::{eigene_schriften, schriften_entfernen};
+
+    let p = projekt("schriften-entfernen", "Hallo\n");
+    assert!(eigene_schriften(&p).is_empty());
+    for datei in ["LibertinusSerif-Regular.otf", "DejaVuSansMono.ttf"] {
+        familie_einbinden(&p, &dateifamilien(&typschriften(datei))[0]).unwrap();
+    }
+    std::fs::write(p.schriften().join("LIZENZEN.txt"), "Lizenz").unwrap();
+    let liste = eigene_schriften(&p);
+    let namen: Vec<&str> = liste.iter().map(|s| s.familien[0].as_str()).collect();
+    assert_eq!(namen, ["DejaVu Sans Mono", "Libertinus Serif"]);
+    let mono = &liste[0];
+    assert_eq!(mono.dateien.len(), 4, "{:?}", mono.dateien);
+    assert!(mono.groesse > 0);
+
+    // Nur ein Teil der Familie oder eine fremde Datei: nichts geschieht.
+    let nie = |_: &[PathBuf]| -> Result<(), String> { panic!("darf nicht wegwerfen") };
+    assert!(schriften_entfernen(&p, &mono.dateien[..1], nie).is_err());
+    assert!(schriften_entfernen(&p, &["LIZENZEN.txt".into()], nie).is_err());
+    assert!(schriften_entfernen(&p, &["../main.typ".into()], nie).is_err());
+
+    let weg = schriften_entfernen(&p, &mono.dateien, |pfade| {
+        assert_eq!(pfade.len(), 4);
+        for d in pfade {
+            std::fs::remove_file(d).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(weg, std::slice::from_ref(mono));
+    let rest: Vec<String> = eigene_schriften(&p)
+        .into_iter()
+        .flat_map(|s| s.familien)
+        .collect();
+    assert_eq!(rest, ["Libertinus Serif"]);
+    assert!(p.schriften().join("LIZENZEN.txt").is_file());
+}

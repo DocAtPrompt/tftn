@@ -1,8 +1,20 @@
 // Fach „Seite“ der Seitenleiste: Format, Schrift, Sprache. Jede Änderung gilt sofort.
 
 import { SCHRIFTEN_HINWEIS } from "./neudialog";
-import { FORMATE, SEITENZAHLEN, SPRACHEN, type Zeile, seitenzahlAnwenden, seitenzahlLage, spracheLesen, spracheWert } from "./seite";
-import { n, t, tn } from "./sprache";
+import {
+  type EigeneSchriftJs,
+  FORMATE,
+  SEITENZAHLEN,
+  SPRACHEN,
+  type Zeile,
+  dateienVon,
+  seitenzahlAnwenden,
+  seitenzahlLage,
+  spracheLesen,
+  spracheWert,
+  ungenutzte,
+} from "./seite";
+import { groesse, n, t, tn } from "./sprache";
 
 export interface SeitenJs {
   gesperrt: boolean;
@@ -23,6 +35,7 @@ export interface SeitenJs {
   zeilen_moeglich: boolean;
   schriften: string[];
   eingebunden: boolean;
+  eigene: EigeneSchriftJs[];
 }
 
 export type SeitenFeld =
@@ -56,6 +69,8 @@ export class SeiteFach {
       einbinden(): Promise<void>;
       /** Dialog „Weitere Schrift“ öffnen */
       weitereSchrift(): void;
+      /** Schriften aus fonts/ in den Papierkorb legen */
+      entfernen(dateien: string[]): Promise<void>;
     },
   ) {}
 
@@ -228,7 +243,7 @@ export class SeiteFach {
 
   private einbindenTeil(s: SeitenJs): HTMLElement[] {
     const kopf = el("h3", "", t("Schriften"));
-    if (s.eingebunden) return [kopf, el("p", "leiste-hilfe", t("Die Schriften sind in diesem Dokument eingebunden."))];
+    if (s.eingebunden) return [kopf, ...this.eigeneTeil(s.eigene)];
     const knopf = el("button", "", t("Schriften einbinden"));
     const meldung = el("p", "leiste-hilfe", SCHRIFTEN_HINWEIS.replace(/\s+[^.]*\.\s*$/, ""));
     knopf.addEventListener("click", async () => {
@@ -242,5 +257,72 @@ export class SeiteFach {
       }
     });
     return [kopf, knopf, meldung];
+  }
+
+  /** Die Schriften in fonts/: einzeln entfernen (×) oder alle ungenutzten auf einmal. */
+  private eigeneTeil(eigene: EigeneSchriftJs[]): HTMLElement[] {
+    const meldung = el("p", "leiste-hilfe seite-schrift-meldung");
+    const entfernen = async (dateien: string[], knopf: HTMLButtonElement) => {
+      knopf.disabled = true;
+      try {
+        await this.a.entfernen(dateien);
+        await this.zeichnen();
+      } catch (fehler) {
+        meldung.textContent = String(fehler);
+        knopf.disabled = false;
+      }
+    };
+    const liste = el("ul", "seite-schriften");
+    for (const s of eigene) {
+      const z = el("li", "seite-schrift");
+      const name = el("span", "seite-schrift-name", s.familien.join(", "));
+      name.title = s.dateien.join("\n");
+      const merkmale = [groesse(s.groesse)];
+      if (s.geschuetzt) merkmale.push(t("Dokumenttyp"));
+      else if (s.benutzt) merkmale.push(t("verwendet"));
+      z.append(name, el("span", "seite-schrift-info", merkmale.join(" · ")));
+      if (!s.geschuetzt) {
+        const weg = el("button", "seite-schrift-weg", "×");
+        weg.title = s.benutzt
+          ? t("In den Papierkorb legen. Das Dokument verwendet diese Schrift; dort setzt dann eine Ersatzschrift.")
+          : t("In den Papierkorb legen");
+        weg.setAttribute("aria-label", t("„{name}“ in den Papierkorb legen", { name: s.familien[0] }));
+        weg.addEventListener("click", () => {
+          if (weg.dataset.sicher !== "1") {
+            weg.dataset.sicher = "1";
+            weg.textContent = t("In den Papierkorb?");
+            return;
+          }
+          void entfernen(s.dateien, weg);
+        });
+        z.append(weg);
+      }
+      liste.append(z);
+    }
+    const teile: HTMLElement[] = [
+      el("p", "leiste-hilfe", t("Die Schriften sind in diesem Dokument eingebunden.")),
+      liste,
+    ];
+    const frei = ungenutzte(eigene);
+    if (frei.length > 0) {
+      const summe = groesse(frei.reduce((a, s) => a + s.groesse, 0));
+      const alle = el("button", "seite-weitere", t("Ungenutzte entfernen ({n} · {groesse})", { n: frei.length, groesse: summe }));
+      alle.title = t("Schriften, die im Dokument gerade nicht vorkommen, in den Papierkorb legen");
+      alle.addEventListener("click", () => {
+        if (alle.dataset.sicher !== "1") {
+          alle.dataset.sicher = "1";
+          alle.textContent = t("Wirklich in den Papierkorb?");
+          meldung.textContent = t(
+            "In den Papierkorb: {namen}. Braucht das Dokument eine davon später, etwa für Code, binde sie über „Weitere Schrift …“ wieder ein.",
+            { namen: frei.map((s) => s.familien.join(", ")).join("; ") },
+          );
+          return;
+        }
+        void entfernen(dateienVon(frei), alle);
+      });
+      teile.push(alle);
+    }
+    teile.push(meldung);
+    return teile;
   }
 }

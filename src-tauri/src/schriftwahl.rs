@@ -175,3 +175,187 @@ pub fn schrift_hinzufuegen(
         groesse: familie.groesse(),
     })
 }
+
+// --- Schriften des Dokuments entfernen --------------------------------------------------------
+
+#[derive(Serialize)]
+pub struct EigeneSchriftJs {
+    familien: Vec<String>,
+    /// Pfade relativ zu `fonts/`
+    dateien: Vec<String>,
+    /// Byte
+    groesse: u64,
+    /// Kommt im zuletzt gesetzten Stand vor oder ist die eingestellte Schrift (ohne gesetzten
+    /// Stand: immer, damit „Ungenutzte entfernen“ nichts Benutztes erwischt).
+    benutzt: bool,
+    /// Grundschrift des Dokumenttyps (`[tool.tftn] schriften`); bleibt immer.
+    geschuetzt: bool,
+}
+
+/// Dateinamen der Grundschriften des Dokumenttyps (leer ohne Typ).
+fn typschriften(projekt: &tftn_core::Projekt) -> BTreeSet<String> {
+    let Ok(paket) = tftn_manifest::Typpaket::vom_projekt(projekt) else {
+        return BTreeSet::new();
+    };
+    let Ok(manifest) = paket.manifest() else {
+        return BTreeSet::new();
+    };
+    manifest
+        .schriften
+        .iter()
+        .filter_map(|s| Path::new(s).file_name())
+        .map(|n| n.to_string_lossy().into_owned())
+        .collect()
+}
+
+fn ist_typschrift(datei: &str, typ: &BTreeSet<String>) -> bool {
+    !datei.contains('/') && typ.contains(datei)
+}
+
+/// Die Schriften in `fonts/` fürs Fach „Seite“. `doc` ist der zuletzt gesetzte Stand, `gesetzt`
+/// die eingestellte Schrift (`#set text(font: …)`).
+pub fn eigene(
+    projekt: &tftn_core::Projekt,
+    doc: Option<&tftn_core::PagedDocument>,
+    gesetzt: Option<&str>,
+) -> Vec<EigeneSchriftJs> {
+    let typ = typschriften(projekt);
+    let benutzt: Option<BTreeSet<String>> = doc.map(|d| {
+        schriften::benutzt(d)
+            .into_iter()
+            .map(|(f, _)| f.to_lowercase())
+            .chain(gesetzt.map(str::to_lowercase))
+            .collect()
+    });
+    schriften::eigene_schriften(projekt)
+        .into_iter()
+        .map(|s| EigeneSchriftJs {
+            benutzt: benutzt
+                .as_ref()
+                .is_none_or(|b| s.familien.iter().any(|f| b.contains(&f.to_lowercase()))),
+            geschuetzt: s.dateien.iter().any(|d| ist_typschrift(d, &typ)),
+            familien: s.familien,
+            dateien: s.dateien,
+            groesse: s.groesse,
+        })
+        .collect()
+}
+
+#[derive(Serialize)]
+pub struct EntferntJs {
+    familien: Vec<String>,
+    /// Byte
+    groesse: u64,
+}
+
+/// Legt Schriften aus `fonts/` in den Papierkorb (nur ganze Familien, nie Grundschriften des
+/// Dokumenttyps), liest die Schriften der Vorschau neu und übersetzt noch einmal.
+#[tauri::command(async)]
+pub fn schriften_entfernen(
+    dateien: Vec<String>,
+    zustand: State<'_, Zustand>,
+) -> Result<EntferntJs, String> {
+    let sitzung = zustand.sitzung.lock().unwrap();
+    let s = sitzung
+        .as_ref()
+        .ok_or_else(|| tr!("kein Dokument geöffnet"))?;
+    let typ = typschriften(&s.projekt);
+    if let Some(d) = dateien.iter().find(|d| ist_typschrift(d, &typ)) {
+        return Err(tr!(
+            "„{datei}“ gehört zum Dokumenttyp und bleibt im Dokument.",
+            datei = d
+        ));
+    }
+    let weg = schriften::schriften_entfernen(&s.projekt, &dateien, papierkorb)?;
+    if let Some(v) = zustand.vorschau.lock().unwrap().clone() {
+        v.lock().unwrap().schriften_neu_lesen(&s.projekt);
+    }
+    crate::kompilieren_lassen(&zustand, s);
+    Ok(EntferntJs {
+        familien: weg.iter().flat_map(|g| g.familien.clone()).collect(),
+        groesse: weg.iter().map(|g| g.groesse).sum(),
+    })
+}
+
+fn papierkorb(pfade: &[std::path::PathBuf]) -> Result<(), String> {
+    #[allow(unused_mut)]
+    let mut korb = trash::TrashContext::default();
+    // Ohne Finder: keine Rückfrage nach der Erlaubnis, den Finder zu steuern.
+    #[cfg(target_os = "macos")]
+    {
+        use trash::macos::{DeleteMethod, TrashContextExtMacos};
+        korb.set_delete_method(DeleteMethod::NsFileManager);
+    }
+    korb.delete_all(pfade).map_err(|e| {
+        tr!(
+            "Konnte die Schrift nicht in den Papierkorb legen: {fehler}",
+            fehler = e
+        )
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn typschrift(datei: &str) -> std::path::PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../types/tftn-fachartikel/schriften")
+            .join(datei)
+    }
+
+    #[test]
+    fn verwendet_und_dokumenttyp_im_fach() {
+        let o = std::env::temp_dir().join(format!("tftn-app-eigene-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&o);
+        std::fs::create_dir_all(&o).unwrap();
+        std::fs::write(
+            o.join("tftn.toml"),
+            "tftn = 1\ntypst = \"0.15.1\"\nhaupt = \"main.typ\"\nzeitstempel = 2026-10-31T00:00:00Z\n",
+        )
+        .unwrap();
+        std::fs::write(
+            o.join("main.typ"),
+            "#set text(font: \"Libertinus Serif\")\nHallo\n",
+        )
+        .unwrap();
+        let p = tftn_core::Projekt::oeffnen(&o).unwrap();
+        for d in ["LibertinusSerif-Regular.otf", "DejaVuSansMono.ttf"] {
+            let f = &schriften::dateifamilien(&typschrift(d))[0];
+            schriften::familie_einbinden(&p, f).unwrap();
+        }
+
+        // Ohne gesetzten Stand gilt alles als verwendet; ohne Typ ist nichts geschützt.
+        let ohne = eigene(&p, None, None);
+        assert!(ohne.iter().all(|s| s.benutzt && !s.geschuetzt));
+
+        let doc = tftn_core::kompilieren(&tftn_core::ProjektWorld::neu(&p).unwrap())
+            .dokument
+            .unwrap();
+        let mit = eigene(&p, Some(&doc), None);
+        let benutzt: Vec<(&str, bool)> = mit
+            .iter()
+            .map(|s| (s.familien[0].as_str(), s.benutzt))
+            .collect();
+        assert_eq!(
+            benutzt,
+            [("DejaVu Sans Mono", false), ("Libertinus Serif", true)]
+        );
+        // Die eingestellte Schrift zählt auch, wenn sie (noch) nicht im Satz vorkommt.
+        assert!(
+            eigene(&p, Some(&doc), Some("dejavu sans mono"))
+                .iter()
+                .all(|s| s.benutzt)
+        );
+
+        assert!(ist_typschrift(
+            "DejaVuSansMono.ttf",
+            &BTreeSet::from(["DejaVuSansMono.ttf".into()])
+        ));
+        assert!(!ist_typschrift(
+            "unter/DejaVuSansMono.ttf",
+            &BTreeSet::from(["DejaVuSansMono.ttf".into()])
+        ));
+        let _ = std::fs::remove_dir_all(&o);
+    }
+}

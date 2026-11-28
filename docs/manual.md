@@ -351,6 +351,12 @@ cross-check line see the same files in `fonts/`, even on a computer where the fo
 If a font’s license forbids embedding it in PDFs, TFTN refuses it. Use fonts that came with the system
 (such as Apple’s or Microsoft’s) only for your own documents, and do not pass `fonts/` on.
 
+**Removing fonts:** Under “Fonts” in the “Page” panel, the fonts in `fonts/` are listed with their
+size. The × next to one moves it to the trash (click twice); families that share a file go together.
+“Remove unused” moves every font the document does not currently use to the trash. “Currently” means:
+in the text as it is now. If the document needs one of them later, for code for instance, add it
+again with “More fonts …”. The base fonts of the document type (marked “Document type”) always stay.
+
 **Missing characters:** If a font lacks a character, Typst silently takes it from another font or
 draws an empty box. TFTN reports both as a warning that jumps to the spot: “The font … lacks the
 character …; it is taken from …” or “… shows up as an empty box”.

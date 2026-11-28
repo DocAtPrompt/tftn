@@ -74,3 +74,26 @@ export function seitenzahlAnwenden(lage: SeitenzahlLage, kopf: Zeile, fuss: Zeil
   if (lage === "oben-aussen") k.aussen = SEITE;
   return { kopf: k, fuss: f };
 }
+
+/** Eine Schrift in `fonts/` (Rust `EigeneSchriftJs`): Familien, die sich eine Datei teilen, zusammen. */
+export interface EigeneSchriftJs {
+  familien: string[];
+  /** relativ zu fonts/ */
+  dateien: string[];
+  /** Byte */
+  groesse: number;
+  /** im zuletzt gesetzten Stand verwendet oder eingestellt */
+  benutzt: boolean;
+  /** Grundschrift des Dokumenttyps; bleibt */
+  geschuetzt: boolean;
+}
+
+/** Was „Ungenutzte entfernen“ in den Papierkorb legt. */
+export function ungenutzte(eigene: EigeneSchriftJs[]): EigeneSchriftJs[] {
+  return eigene.filter((s) => !s.benutzt && !s.geschuetzt);
+}
+
+/** Alle Dateien der Schriften, zum Entfernen. */
+export function dateienVon(liste: EigeneSchriftJs[]): string[] {
+  return liste.flatMap((s) => s.dateien);
+}

@@ -2334,6 +2334,47 @@ button:hover .ikone {
 .seite-weitere {
   align-self: flex-start;
 }
+/* Fach „Seite“: Schriften in fonts/ mit × zum Entfernen */
+.seite-schriften {
+  list-style: none;
+  margin: 4px 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.seite-schrift {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: 6px;
+  padding: 2px 0;
+}
+.seite-schrift-name {
+  overflow-wrap: anywhere;
+}
+.seite-schrift-info {
+  grid-column: 1;
+  color: var(--leise);
+  font-size: 11px;
+}
+.seite-schrift-weg {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  border: none;
+  background: none;
+  color: var(--leise);
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.seite-schrift-weg:hover,
+.seite-schrift-weg[data-sicher="1"] {
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+}
+.seite-schrift-meldung:empty {
+  display: none;
+}
 .neu-dialog.schriftwahl-dialog {
   inset: auto;
   top: 8%;

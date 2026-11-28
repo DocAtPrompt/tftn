@@ -357,6 +357,13 @@ Dateien in `fonts/`, auch auf einem Rechner, auf dem die Schrift nicht installie
 Lizenz einer Schrift das Einbetten in PDFs, lehnt TFTN sie ab. Schriften, die mit dem System kamen (etwa
 von Apple oder Microsoft), nur für eigene Dokumente verwenden und `fonts/` nicht weitergeben.
 
+**Schriften entfernen:** Unter „Schriften“ im Fach „Seite“ stehen die Schriften aus `fonts/` mit ihrer
+Größe. Das × daneben legt eine Schrift in den Papierkorb (zweimal klicken); Familien, die sich eine
+Datei teilen, gehen zusammen. „Ungenutzte entfernen“ legt alle Schriften in den Papierkorb, die im
+Dokument gerade nicht vorkommen. „Gerade“ heißt: im jetzigen Text. Braucht das Dokument eine davon
+später, etwa für Code, kommt sie über „Weitere Schrift …“ wieder dazu. Die Grundschriften des
+Dokumenttyps (mit „Dokumenttyp“ markiert) bleiben immer.
+
 **Fehlende Zeichen:** Hat eine Schrift ein Zeichen nicht, nimmt Typst es still aus einer anderen
 Schrift oder zeichnet ein leeres Kästchen. TFTN meldet beides als Warnung mit Sprung an die Stelle:
 „Der Schrift „…“ fehlt das Zeichen „ß“; es kommt aus „…““ bzw. „… erscheint als leeres Kästchen“.
