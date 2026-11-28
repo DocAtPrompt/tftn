@@ -212,3 +212,44 @@ fn systemschriften_messen() {
         familien.len()
     );
 }
+
+/// Ablauf der App bei „Weitere Schrift“: Die Vorschau läuft schon, dann kommt eine Familie nach
+/// `fonts/`, die Schriften werden neu gelesen, und erst danach setzt der Patch die Schrift.
+#[test]
+fn neu_eingebundene_schrift_setzt_in_der_laufenden_vorschau() {
+    use tftn_core::schriften::benutzt;
+    use tftn_core::vorschau::Vorschau;
+    use typst::syntax::Source;
+
+    let p = projekt(
+        "schriften-laufend",
+        "#set text(font: \"Libertinus Serif\")\nHallo\n",
+    );
+    let libertinus = &dateifamilien(&typschriften("LibertinusSerif-Regular.otf"))[0];
+    familie_einbinden(&p, libertinus).unwrap();
+    let mut v = Vorschau::neu(&p).unwrap();
+    let haupt = v.world().haupt();
+    let quelle = |text: &str| Source::new(haupt, text.into());
+    assert!(
+        v.lauf(
+            1,
+            Some(quelle("#set text(font: \"Libertinus Serif\")\nHallo\n"))
+        )
+        .gelungen
+    );
+
+    let mono = &dateifamilien(&typschriften("DejaVuSansMono.ttf"))[0];
+    assert_eq!(mono.name, "DejaVu Sans Mono");
+    familie_einbinden(&p, mono).unwrap();
+    v.schriften_neu_lesen(&p);
+    let lauf = v.lauf(
+        2,
+        Some(quelle("#set text(font: \"DejaVu Sans Mono\")\nHallo\n")),
+    );
+    assert!(lauf.gelungen, "{:?}", lauf.meldungen);
+    let familien: Vec<String> = benutzt(&v.gut().unwrap().dokument)
+        .into_iter()
+        .map(|(f, _)| f)
+        .collect();
+    assert_eq!(familien, ["DejaVu Sans Mono"]);
+}

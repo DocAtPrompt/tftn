@@ -1466,6 +1466,7 @@ body.trenner-zieht {
   overflow: auto;
 }
 .fassung {
+  flex-shrink: 0; /* wie .schriftwahl-eintrag */
   display: flex;
   flex-wrap: wrap;
   gap: 0 0.6em;
@@ -1506,6 +1507,7 @@ body.trenner-zieht {
   padding-right: 6px;
 }
 .lit-eintrag {
+  flex-shrink: 0; /* wie .schriftwahl-eintrag */
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -2372,7 +2374,9 @@ button:hover .ikone {
   border-radius: 4px;
   padding: 4px;
 }
+/* Nicht schrumpfen: Die Liste hat eine feste Höhe, WebKit quetscht die Einträge sonst übereinander. */
 .schriftwahl-eintrag {
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
